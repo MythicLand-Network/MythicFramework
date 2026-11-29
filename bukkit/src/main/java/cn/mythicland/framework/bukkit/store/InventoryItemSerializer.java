@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.util.Base64;
 import java.util.Map;
 import java.util.function.ToIntFunction;
+import java.util.function.BooleanSupplier;
 
 public class InventoryItemSerializer {
     public static final int DECODE_CACHE_WEIGHT = 4 * 1024 * 1024;
@@ -137,6 +138,15 @@ public class InventoryItemSerializer {
         return new ArrayDecoder(encoded, this.decodedItems);
     }
 
+    /** Prepares byte streams and detached NBT off-thread. Advance and items remain inventory-thread operations. */
+    public ArrayDecoder prepareItemsInBackground(String encoded) {
+        return this.prepareItemsInBackground(encoded, () -> true);
+    }
+
+    public ArrayDecoder prepareItemsInBackground(String encoded, BooleanSupplier active) {
+        return new ArrayDecoder(encoded, this.decodedItems, true, active);
+    }
+
     public interface PreparedItems {
         boolean advance();
 
@@ -146,6 +156,7 @@ public class InventoryItemSerializer {
     public static final class ArrayDecoder implements PreparedItems, AutoCloseable {
         private final String encoded;
         private final byte[] raw;
+        private final InventoryItemCodec.PreparedArray prepared;
         private final Cache<String, InventoryItemSerializer.DecodedItems> cache;
         private InventoryItemCodec.Reader input;
         private ItemStack[] items;
@@ -155,12 +166,27 @@ public class InventoryItemSerializer {
         private Phase phase = Phase.OPEN;
 
         public ArrayDecoder(String encoded, Cache<String, InventoryItemSerializer.DecodedItems> cache) {
+            this(encoded, cache, false, () -> true);
+        }
+
+        private ArrayDecoder(
+                String encoded,
+                Cache<String, InventoryItemSerializer.DecodedItems> cache,
+                boolean prepareSnapshot,
+                BooleanSupplier active
+        ) {
             this.encoded = encoded;
             this.cache = cache;
             var snapshot = encoded == null || encoded.isEmpty() ? null : cache.getIfPresent(encoded);
             this.cached = snapshot == null ? null : snapshot.items();
             this.raw = encoded == null || encoded.isEmpty() || this.cached != null ? null :
                     Base64.getDecoder().decode(encoded);
+            try {
+                if (prepareSnapshot && this.raw != null) this.prepared = InventoryItemCodec.prepareArray(this.raw, active);
+                else this.prepared = null;
+            } catch (IOException exception) {
+                throw new IllegalStateException("Failed to prepare inventory", exception);
+            }
         }
 
         public boolean finished() {
@@ -201,6 +227,11 @@ public class InventoryItemSerializer {
                         if (this.cached != null) {
                             this.items = new ItemStack[this.cached.length];
                             this.phase = Phase.COPY;
+                        } else if (this.prepared != null) {
+                            this.items = new ItemStack[this.prepared.slots().length];
+                            this.cached = new ItemStack[this.items.length];
+                            this.weight = this.prepared.weight();
+                            this.phase = Phase.READ;
                         } else {
                             this.input = new InventoryItemCodec.Reader(this.raw);
                             this.items = new ItemStack[this.input.length()];
@@ -210,13 +241,20 @@ public class InventoryItemSerializer {
                     }
                     case READ -> {
                         if (this.index < this.items.length) {
-                            this.items[this.index++] = this.input.read();
+                            if (this.prepared == null) this.items[this.index++] = this.input.read();
+                            else {
+                                var slot = this.prepared.slots()[this.index];
+                                if (slot != null) this.items[this.index] = slot.materialize();
+                                this.index++;
+                            }
                             return;
                         }
                         this.index = 0;
-                        this.input.finish();
-                        this.weight = this.input.weight();
-                        this.input = null;
+                        if (this.input != null) {
+                            this.input.finish();
+                            this.weight = this.input.weight();
+                            this.input = null;
+                        }
                         if (InventoryItemSerializer.cacheWeight(this.encoded, this.weight) >
                                 InventoryItemSerializer.DECODE_CACHE_WEIGHT) {
                             this.cached = null;

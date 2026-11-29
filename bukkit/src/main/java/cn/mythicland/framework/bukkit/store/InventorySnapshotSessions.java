@@ -37,6 +37,16 @@ public final class InventorySnapshotSessions<K> implements AutoCloseable {
         this.encoders.remove(session);
     }
 
+    /** The contents must be the unmodified result of decoding the supplied encoding. */
+    public void seed(K session, ItemStack[] contents, String encoded) {
+        this.requireOwnerThread();
+        if (this.closed) throw new IllegalStateException("Inventory snapshot sessions are closed");
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(contents, "contents");
+        Objects.requireNonNull(encoded, "encoded");
+        this.encoders.computeIfAbsent(session, ignored -> new SnapshotEncoder()).seed(contents, encoded);
+    }
+
     @Override
     public void close() {
         this.requireOwnerThread();

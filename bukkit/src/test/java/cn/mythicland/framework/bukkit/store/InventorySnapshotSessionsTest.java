@@ -9,6 +9,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class InventorySnapshotSessionsTest {
     @Test
+    void preservesLoadedEncodingUntilContentsChange() {
+        InventoryItemSerializer serializer = new InventoryItemSerializer();
+        Object owner = new Object();
+        String encoded = serializer.serializeItems(new ItemStack[9]);
+        try (InventorySnapshotSessions<Object> sessions = serializer.snapshotSessions()) {
+            sessions.seed(owner, serializer.deserializeItems(encoded), encoded);
+            assertSame(encoded, sessions.serialize(owner, new ItemStack[9]));
+            assertEquals(27, serializer.deserializeItems(sessions.serialize(owner, new ItemStack[27])).length);
+        }
+    }
+
+    @Test
     void reusesUnchangedEncodingsAndSeparatesInventoryOwners() {
         InventoryItemSerializer serializer = new InventoryItemSerializer();
         Object firstOwner = new Object();

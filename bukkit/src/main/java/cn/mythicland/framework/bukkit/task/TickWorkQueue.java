@@ -23,6 +23,7 @@ public final class TickWorkQueue implements Executor, AutoCloseable {
     private final Set<CompletableFuture<?>> completions = new HashSet<>();
     private boolean scheduled;
     private boolean draining;
+    private boolean preferLowPriority;
     private volatile boolean closed;
     private boolean executingLowPriority;
     private boolean yielded;
@@ -125,6 +126,24 @@ public final class TickWorkQueue implements Executor, AutoCloseable {
             BooleanSupplier active,
             BooleanSupplier lowPriority
     ) {
+        return this.runSteps(step, active, lowPriority, false);
+    }
+
+    /** Starts inside the current drain when its priority and remaining time budget allow it. */
+    public CompletableFuture<Void> runStepsIfRunning(
+            BooleanSupplier step,
+            BooleanSupplier active,
+            BooleanSupplier lowPriority
+    ) {
+        return this.runSteps(step, active, lowPriority, true);
+    }
+
+    private CompletableFuture<Void> runSteps(
+            BooleanSupplier step,
+            BooleanSupplier active,
+            BooleanSupplier lowPriority,
+            boolean startIfRunning
+    ) {
         Objects.requireNonNull(step, "step");
         Objects.requireNonNull(active, "active");
         Objects.requireNonNull(lowPriority, "lowPriority");
@@ -152,7 +171,8 @@ public final class TickWorkQueue implements Executor, AutoCloseable {
             }
         };
         try {
-            this.enqueue(continuation, lowPriority.getAsBoolean());
+            if (startIfRunning) this.executeIfRunning(continuation, lowPriority.getAsBoolean());
+            else this.enqueue(continuation, lowPriority.getAsBoolean());
         } catch (RuntimeException exception) {
             completion.completeExceptionally(exception);
         }
@@ -204,19 +224,32 @@ public final class TickWorkQueue implements Executor, AutoCloseable {
         this.draining = true;
         int normalCount;
         int lowCount;
+        boolean lowFirst = this.preferLowPriority;
         synchronized (this.pending) {
             normalCount = Math.min(this.maxTasksPerTick, this.pending.size());
-            lowCount = Math.min(this.maxTasksPerTick - normalCount, this.lowPriority.size());
+            lowCount = Math.min(this.maxTasksPerTick, this.lowPriority.size());
         }
+        int firstCount = normalCount;
+        int secondCount = lowCount;
+        if (lowFirst) {
+            firstCount = lowCount;
+            secondCount = normalCount;
+        }
+        int taskCount = firstCount + Math.min(this.maxTasksPerTick - firstCount, secondCount);
+        boolean processedLowPriority = false;
         try {
-            for (int processed = 0; processed < normalCount + lowCount; processed++) {
+            for (int processed = 0; processed < taskCount; processed++) {
                 Runnable work;
+                boolean lowPriority = lowFirst;
+                if (processed >= firstCount) lowPriority = !lowPriority;
                 synchronized (this.pending) {
-                    work = processed < normalCount ? this.pending.poll() : this.lowPriority.poll();
+                    if (lowPriority) work = this.lowPriority.poll();
+                    else work = this.pending.poll();
                 }
                 if (work == null) break;
+                processedLowPriority |= lowPriority;
                 this.executingThread = Thread.currentThread();
-                this.executingLowPriority = processed >= normalCount;
+                this.executingLowPriority = lowPriority;
                 this.yielded = false;
                 try {
                     work.run();
@@ -229,6 +262,8 @@ public final class TickWorkQueue implements Executor, AutoCloseable {
         } finally {
             this.draining = false;
             synchronized (this.pending) {
+                // A priority that missed its turn starts the next drain without extending the budget.
+                this.preferLowPriority = lowCount > 0 && !processedLowPriority && !this.lowPriority.isEmpty();
                 if (this.pending.isEmpty() && this.lowPriority.isEmpty()) this.scheduled = false;
                 else this.scheduler.executeSyncLater(this::drain, 1L);
             }

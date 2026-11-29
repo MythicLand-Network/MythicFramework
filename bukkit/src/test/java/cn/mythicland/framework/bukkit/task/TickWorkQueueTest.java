@@ -20,6 +20,40 @@ final class TickWorkQueueTest {
     private final List<Runnable> ticks = new ArrayList<>();
 
     @Test
+    void startsPreparedStepsWithinTheCurrentDrainWithoutAnotherTick() {
+        TickWorkQueue queue = this.queue(1, TimeUnit.SECONDS.toNanos(10));
+        List<Integer> completed = new ArrayList<>();
+        queue.execute(() -> {
+            var preparation = queue.runStepsIfRunning(() -> {
+                completed.add(completed.size());
+                return completed.size() == 3;
+            }, () -> true, () -> false);
+            assertTrue(preparation.isDone());
+        });
+        this.tick();
+        assertEquals(List.of(0, 1, 2), completed);
+        assertTrue(this.ticks.isEmpty());
+    }
+
+    @Test
+    void preparedStepsStillWaitAfterTheCurrentDrainYieldsItsBudget() {
+        TickWorkQueue queue = this.queue(1, TimeUnit.SECONDS.toNanos(10));
+        List<Integer> completed = new ArrayList<>();
+        queue.execute(() -> {
+            queue.yieldBudget();
+            var preparation = queue.runStepsIfRunning(() -> {
+                completed.add(1);
+                return true;
+            }, () -> true, () -> false);
+            assertFalse(preparation.isDone());
+        });
+        this.tick();
+        assertTrue(completed.isEmpty());
+        this.tick();
+        assertEquals(List.of(1), completed);
+    }
+
+    @Test
     void defersWorkAndPreservesOrderAcrossTicks() {
         TickWorkQueue queue = this.queue(2, TimeUnit.SECONDS.toNanos(10));
         List<Integer> completed = new ArrayList<>();
@@ -164,8 +198,59 @@ final class TickWorkQueueTest {
         assertEquals(List.of(1), completed);
         queue.setBudgetNanos(TimeUnit.SECONDS.toNanos(10));
         this.tick();
-        assertEquals(List.of(1, 2, 3), completed);
+        assertEquals(List.of(1, 3, 2), completed);
         assertThrows(IllegalArgumentException.class, () -> queue.setBudgetNanos(0));
+    }
+
+    @Test
+    void bothPrioritiesProgressWhenNormalWorkAlwaysExhaustsTheTimeBudget() {
+        TickWorkQueue queue = this.queue(4, 1L);
+        AtomicInteger normalSteps = new AtomicInteger();
+        CompletableFuture<Void> normal = queue.runSteps(() -> {
+                    normalSteps.incrementAndGet();
+                    return false;
+                }
+        );
+        List<Integer> restored = new ArrayList<>();
+        queue.executeLowPriority(() -> restored.add(1));
+        queue.executeLowPriority(() -> restored.add(2));
+
+        this.tick();
+        assertTrue(restored.isEmpty());
+        this.tick();
+        assertEquals(List.of(1), restored);
+        this.tick();
+        this.tick();
+        assertEquals(List.of(1, 2), restored);
+        assertEquals(2, normalSteps.get());
+        assertFalse(normal.isDone());
+        normal.cancel(false);
+        this.tick();
+        assertTrue(this.ticks.isEmpty());
+    }
+
+    @Test
+    void bothPrioritiesProgressWhenNormalWorkAlwaysUsesTheTaskLimit() {
+        TickWorkQueue queue = this.queue(1, TimeUnit.SECONDS.toNanos(10));
+        AtomicInteger normalSteps = new AtomicInteger();
+        CompletableFuture<Void> normal = queue.runSteps(() -> {
+                    normalSteps.incrementAndGet();
+                    queue.yieldBudget();
+                    return false;
+                }
+        );
+        CompletableFuture<Integer> restored = new CompletableFuture<>();
+        queue.executeLowPriority(() -> restored.complete(normalSteps.get()));
+
+        this.tick();
+        assertFalse(restored.isDone());
+        this.tick();
+        assertEquals(1, restored.join());
+        this.tick();
+        assertEquals(2, normalSteps.get());
+        normal.cancel(false);
+        this.tick();
+        assertTrue(this.ticks.isEmpty());
     }
 
     private TickWorkQueue queue(int maxTasks, long budgetNanos) {

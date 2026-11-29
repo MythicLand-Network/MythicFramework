@@ -15,6 +15,8 @@ import org.bukkit.util.io.BukkitObjectInputStream;
 
 import java.io.*;
 import java.util.Base64;
+import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 import java.util.zip.Deflater;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -109,6 +111,15 @@ public final class InventoryItemCodec {
             return new SnapshotEncoder(Deflater.DEFAULT_COMPRESSION);
         }
 
+        /** Seeds a decoded, unmodified inventory with its original encoding on the inventory thread. */
+        public void seed(ItemStack[] items, String encoded) {
+            ItemStack[] snapshot = new ItemStack[items.length];
+            for (int index = 0; index < items.length; index++) snapshot[index] = copyItem(items[index]);
+            this.snapshot = snapshot;
+            this.cachedSlots = new byte[items.length][];
+            this.encoded = encoded;
+        }
+
         public String encode(ItemStack[] items) throws IOException {
             int prefixLength = 0;
             if (this.snapshot != null) {
@@ -163,6 +174,42 @@ public final class InventoryItemCodec {
         }
     }
 
+    /** Parses detached NBT on an IO worker. Legacy Bukkit object streams are materialized on the main thread. */
+    public static PreparedArray prepareArray(byte[] raw, BooleanSupplier active) throws IOException {
+        if (raw.length >= 2 && (raw[0] & 255) == 0xac && (raw[1] & 255) == 0xed) return null;
+        try (Reader input = new Reader(raw)) {
+            DecodedSlot[] slots = new DecodedSlot[input.length()];
+            for (int index = 0; index < slots.length; index++) {
+                if (!active.getAsBoolean()) throw new CancellationException("Inventory preparation cancelled");
+                slots[index] = input.readSlot();
+            }
+            input.finish();
+            return new PreparedArray(slots, input.weight());
+        }
+    }
+
+    public record PreparedArray(DecodedSlot[] slots, int weight) {}
+
+    /** Ownership passes from the decoder worker to the inventory thread before materialization. */
+    public record DecodedSlot(
+            int type,
+            int amount,
+            short durability,
+            NBTTagCompound tag
+    ) {
+        public ItemStack materialize() throws IOException {
+            Material material = Material.getMaterial(this.type);
+            if (material == null) throw new IOException("Unknown inventory item type: " + this.type);
+            if (material == Material.AIR) return new ItemStack(material, this.amount, this.durability);
+            Item item = Item.getById(this.type);
+            if (item == null) throw new IOException("Unknown inventory item type: " + this.type);
+            net.minecraft.server.v1_8_R3.ItemStack handle =
+                    new net.minecraft.server.v1_8_R3.ItemStack(item, this.amount, this.durability);
+            handle.setTag(this.tag);
+            return CraftItemStack.asCraftMirror(handle);
+        }
+    }
+
     public static final class Reader implements Closeable {
         private final DataInputStream input;
         private final BukkitObjectInputStream legacy;
@@ -204,21 +251,19 @@ public final class InventoryItemCodec {
                 }
                 return item;
             }
+            DecodedSlot slot = this.readSlot();
+            if (slot == null) return null;
+            return slot.materialize();
+        }
+
+        private DecodedSlot readSlot() throws IOException {
             if (!this.input.readBoolean()) return null;
             int type = this.input.readInt();
             int amount = this.input.readInt();
             short durability = this.input.readShort();
             NBTTagCompound tag = this.input.readBoolean() ? NBTCompressedStreamTools.a(this.input) : null;
             this.weight += 128L + tagWeight(tag);
-            Material material = Material.getMaterial(type);
-            if (material == null) throw new IOException("Unknown inventory item type: " + type);
-            if (material == Material.AIR) return new ItemStack(material, amount, durability);
-            Item item = Item.getById(type);
-            if (item == null) throw new IOException("Unknown inventory item type: " + type);
-            net.minecraft.server.v1_8_R3.ItemStack handle =
-                    new net.minecraft.server.v1_8_R3.ItemStack(item, amount, durability);
-            handle.setTag(tag);
-            return CraftItemStack.asCraftMirror(handle);
+            return new DecodedSlot(type, amount, durability, tag);
         }
 
         public void finish() throws IOException {
