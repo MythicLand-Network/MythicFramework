@@ -34,6 +34,7 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
     private final AtomicBoolean flushAllRequested;
     private final Queue<UUID> requestedSessionIds;
     private final Object flushWorkerMonitor;
+    private int pendingCommitFlushes;
 
     private ScheduledTaskHandle flushTask;
     private List<Player> capturePlayers = List.of();
@@ -159,7 +160,7 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
             session.captureInventory(this.inventoryAdapter.mergeCaptured(
                             this.inventoryAdapter.capture(player),
                             session.snapshot().inventoryData()
-            )
+                    )
             );
         }
         beforeFlush.accept(session);
@@ -249,6 +250,34 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
         StoredPlayerSession<P, I> session = this.findFlushTarget(playerUniqueId, cache);
         if (session == null) return;
         this.flushSessionsAsync(List.of(session));
+    }
+
+    /**
+     * Flushes this exact session on the supplied commit executor, under the same lock as ordinary saves.
+     * Revisions and transaction actions stay pending until a write succeeds, including during shutdown.
+     */
+    public void flushForCommit(StoredPlayerSession<P, I> session, Executor commitExecutor) {
+        synchronized (this.flushWorkerMonitor) {
+            if (!this.acceptingAsyncFlushes) return;
+            this.pendingCommitFlushes++;
+        }
+        try {
+            CompletableFuture.runAsync(() -> this.flushSession(session), commitExecutor)
+                    .whenComplete((ignored, failure) -> this.finishCommitFlush(session, failure));
+        } catch (RuntimeException failure) {
+            this.finishCommitFlush(session, failure);
+        }
+    }
+
+    private void finishCommitFlush(StoredPlayerSession<P, I> session, Throwable failure) {
+        synchronized (this.flushWorkerMonitor) {
+            this.pendingCommitFlushes--;
+            this.flushWorkerMonitor.notifyAll();
+        }
+        if (failure != null) {
+            this.logger.log(Level.WARNING, "Commit flush failed for " + session.uniqueId()
+                    + ". Retaining changes for the next save.", failure);
+        }
     }
 
     public boolean updateRetainedProfile(
@@ -354,7 +383,7 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
                     session.updateProfile(changes.get(player));
                     session.captureInventory(this.inventoryAdapter.mergeCaptured(
                                     this.inventoryAdapter.capture(player), inventories.get(player)
-                    )
+                            )
                     );
                 }
                 contexts = this.collectFlushContexts(sessions.values());
@@ -486,7 +515,7 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
                                 for (var entry : sessions.entrySet())
                                     requests.add(entry.getValue().transactionRequest(
                                                     changes.get(entry.getKey()), prepared.get(entry.getKey())
-                                    )
+                                            )
                                     );
                             }
                             commit.accept(requests);
@@ -647,15 +676,7 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
     private void runFlushWorker() {
         try {
             while (this.flushRequested.getAndSet(false)) {
-                for (StoredPlayerSession<P, I> session : this.collectRequestedSessionsSnapshot()) {
-                    if (session.transaction() != null) continue;
-                    session.flushLock().lock();
-                    try {
-                        this.flushContexts(this.collectFlushContexts(List.of(session)), false);
-                    } finally {
-                        session.flushLock().unlock();
-                    }
-                }
+                for (var session : this.collectRequestedSessionsSnapshot()) this.flushSession(session);
             }
         } finally {
             this.flushWorkerRunning.set(false);
@@ -663,6 +684,16 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
                 this.flushWorkerMonitor.notifyAll();
             }
             if (this.acceptingAsyncFlushes && this.flushRequested.get()) this.startFlushWorker();
+        }
+    }
+
+    private void flushSession(StoredPlayerSession<P, I> session) {
+        if (session.transaction() != null) return;
+        session.flushLock().lock();
+        try {
+            this.flushContexts(this.collectFlushContexts(List.of(session)), false);
+        } finally {
+            session.flushLock().unlock();
         }
     }
 
@@ -680,7 +711,7 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
 
     private void awaitFlushWorker() {
         synchronized (this.flushWorkerMonitor) {
-            while (this.flushWorkerRunning.get()) {
+            while (this.flushWorkerRunning.get() || this.pendingCommitFlushes != 0) {
                 try {
                     this.flushWorkerMonitor.wait(100L);
                 } catch (InterruptedException exception) {

@@ -24,12 +24,14 @@ final class TickWorkQueueTest {
         TickWorkQueue queue = this.queue(1, TimeUnit.SECONDS.toNanos(10));
         List<Integer> completed = new ArrayList<>();
         queue.execute(() -> {
-            var preparation = queue.runStepsIfRunning(() -> {
-                completed.add(completed.size());
-                return completed.size() == 3;
-            }, () -> true, () -> false);
-            assertTrue(preparation.isDone());
-        });
+                    var preparation = queue.runStepsIfRunning(() -> {
+                                completed.add(completed.size());
+                                return completed.size() == 3;
+                            }, () -> true, () -> false
+                    );
+                    assertTrue(preparation.isDone());
+                }
+        );
         this.tick();
         assertEquals(List.of(0, 1, 2), completed);
         assertTrue(this.ticks.isEmpty());
@@ -40,13 +42,15 @@ final class TickWorkQueueTest {
         TickWorkQueue queue = this.queue(1, TimeUnit.SECONDS.toNanos(10));
         List<Integer> completed = new ArrayList<>();
         queue.execute(() -> {
-            queue.yieldBudget();
-            var preparation = queue.runStepsIfRunning(() -> {
-                completed.add(1);
-                return true;
-            }, () -> true, () -> false);
-            assertFalse(preparation.isDone());
-        });
+                    queue.yieldBudget();
+                    var preparation = queue.runStepsIfRunning(() -> {
+                                completed.add(1);
+                                return true;
+                            }, () -> true, () -> false
+                    );
+                    assertFalse(preparation.isDone());
+                }
+        );
         this.tick();
         assertTrue(completed.isEmpty());
         this.tick();
@@ -64,7 +68,7 @@ final class TickWorkQueueTest {
                                 completed.add(value);
                                 return value;
                             }
-            )
+                    )
             );
         }
         assertEquals(1, this.ticks.size());
@@ -254,13 +258,51 @@ final class TickWorkQueueTest {
     }
 
     private TickWorkQueue queue(int maxTasks, long budgetNanos) {
+        return this.queue(maxTasks, budgetNanos, null);
+    }
+
+    private TickWorkQueue queue(
+            int maxTasks,
+            long budgetNanos,
+            TickWorkQueue.TickBudget sharedBudget
+    ) {
         TaskScheduler scheduler = mock(TaskScheduler.class);
         doAnswer(call -> {
                     this.ticks.add(call.getArgument(0));
                     return null;
                 }
-        ).when(scheduler).executeSyncLater(any(), eq(1L));
-        return new TickWorkQueue(scheduler, maxTasks, budgetNanos);
+        )
+                .when(scheduler)
+                .executeSyncLater(any(), eq(1L));
+        return new TickWorkQueue(scheduler, maxTasks, budgetNanos, sharedBudget);
+    }
+
+    @Test
+    void sharedBudgetDefersOverrunsWithoutStarvingAnotherQueue() {
+        long allowance = TimeUnit.MILLISECONDS.toNanos(1);
+        var budget = new TickWorkQueue.TickBudget(allowance);
+        var login = this.queue(4, allowance, budget);
+        var menu = this.queue(4, allowance, budget);
+        var loading = login.runSteps(() -> {
+                    long started = System.nanoTime();
+                    while (System.nanoTime() - started < allowance) Thread.onSpinWait();
+                    return false;
+                }
+        );
+        var opened = menu.submit(() -> true);
+
+        this.tick();
+        this.tick();
+        assertFalse(opened.isDone(), "Queues must not each spend the shared allowance");
+        assertTrue(menu.hasPendingWork());
+
+        budget.reset(allowance);
+        this.tick();
+        assertFalse(opened.isDone());
+        this.tick();
+        assertTrue(opened.join());
+        assertFalse(menu.hasPendingWork());
+        loading.cancel(false);
     }
 
     @Test
@@ -383,6 +425,141 @@ final class TickWorkQueueTest {
         );
         this.tick();
         assertTrue(this.ticks.isEmpty());
+    }
+
+    @Test
+    void parkedWorkReleasesTheQueueAndResumesWithinTheMainThreadBudget() {
+        TickWorkQueue queue = this.queue(4, TimeUnit.SECONDS.toNanos(10));
+        Thread main = Thread.currentThread();
+        var worker = new CompletableFuture<Void>();
+        AtomicInteger steps = new AtomicInteger();
+        var result = queue.runAsyncSteps(() -> {
+                    assertSame(main, Thread.currentThread());
+                    assertTrue(queue.hasBudget());
+                    if (steps.incrementAndGet() == 1) return TickWorkQueue.Step.await(worker);
+                    return TickWorkQueue.Step.COMPLETE;
+                }, () -> true, () -> false
+        );
+        var other = queue.submit(queue::hasBudget);
+        this.tick();
+        assertTrue(other.join());
+        assertTrue(this.ticks.isEmpty());
+        assertFalse(queue.hasPendingWork());
+
+        CompletableFuture.runAsync(() -> worker.complete(null)).join();
+        assertFalse(result.isDone());
+        assertEquals(1, this.ticks.size());
+        this.tick();
+        result.join();
+        assertEquals(2, steps.get());
+        assertTrue(this.ticks.isEmpty());
+    }
+
+    @Test
+    void cancellationAndCloseDetachFromSharedWorkAndNeverWakeTheQueue() {
+        TickWorkQueue queue = this.queue(4, TimeUnit.SECONDS.toNanos(10));
+        var worker = new CompletableFuture<Void>();
+        var first = queue.runAsyncSteps(() -> TickWorkQueue.Step.await(worker), () -> true, () -> false);
+        var second = queue.runAsyncSteps(() -> TickWorkQueue.Step.await(worker), () -> true, () -> false);
+        this.tick();
+        first.cancel(false);
+        assertFalse(second.isDone());
+        queue.close();
+        assertTrue(second.isCancelled());
+        assertEquals(0, worker.getNumberOfDependents());
+        assertTrue(worker.complete(null));
+        assertTrue(this.ticks.isEmpty());
+    }
+
+    @Test
+    void dependencyFailureReturnsToTheQueueAndSkipsStaleConsumers() {
+        TickWorkQueue queue = this.queue(4, TimeUnit.SECONDS.toNanos(10));
+        var worker = new CompletableFuture<Void>();
+        var active = new AtomicBoolean(true);
+        var stale = queue.runAsyncSteps(() -> TickWorkQueue.Step.await(worker), active::get, () -> false);
+        var current = queue.runAsyncSteps(() -> TickWorkQueue.Step.await(worker), () -> true, () -> false);
+        this.tick();
+        active.set(false);
+        var failure = new IllegalArgumentException("decode failed");
+        CompletableFuture.runAsync(() -> worker.completeExceptionally(failure)).join();
+        assertFalse(current.isDone());
+        this.tick();
+        stale.join();
+        assertSame(failure, assertThrows(java.util.concurrent.CompletionException.class, current::join).getCause());
+    }
+
+    @Test
+    void readyDependencyCanUseThisHeartbeatButCannotOpenASecondDrainInIt() {
+        long allowance = TimeUnit.SECONDS.toNanos(2);
+        var budget = new TickWorkQueue.TickBudget(allowance);
+        TaskScheduler scheduler = mock(TaskScheduler.class);
+        var ready = new ArrayList<Runnable>();
+        doAnswer(call -> this.ticks.add(call.getArgument(0))).when(scheduler).executeSyncLater(any(), eq(1L));
+        doAnswer(call -> ready.add(call.getArgument(0))).when(scheduler).executeSyncLater(any(), eq(0L));
+        var queue = new TickWorkQueue(scheduler, 1, allowance, budget);
+        var first = new CompletableFuture<Void>();
+        var second = new CompletableFuture<Void>();
+        var steps = new AtomicInteger();
+        var result = queue.runAsyncSteps(() -> switch (steps.getAndIncrement()) {
+                    case 0 -> TickWorkQueue.Step.await(first);
+                    case 1 -> TickWorkQueue.Step.await(second);
+                    default -> TickWorkQueue.Step.COMPLETE;
+                }, () -> true, () -> false
+        );
+        this.tick();
+        first.complete(null);
+        assertEquals(1, ready.size());
+        // The transaction callback may precede the repeating budget reset in this heartbeat.
+        budget.reset(allowance);
+        ready.removeFirst().run();
+        assertEquals(2, steps.get());
+        second.complete(null);
+        ready.removeFirst().run();
+        assertFalse(result.isDone());
+        assertEquals(1, this.ticks.size());
+        budget.reset(allowance);
+        this.tick();
+        result.join();
+        assertEquals(3, steps.get());
+    }
+
+    @Test
+    void workerCompletionSchedulesOneNormalDrainEvenBetweenHeartbeats() {
+        long allowance = TimeUnit.SECONDS.toNanos(2);
+        var budget = new TickWorkQueue.TickBudget(allowance);
+        var queue = this.queue(1, allowance, budget);
+        var dependency = new CompletableFuture<Void>();
+        var steps = new AtomicInteger();
+        var result = queue.runAsyncSteps(() -> steps.getAndIncrement() == 0
+                ? TickWorkQueue.Step.await(dependency) : TickWorkQueue.Step.COMPLETE, () -> true, () -> false
+        );
+        this.tick();
+        CompletableFuture.runAsync(() -> dependency.complete(null)).join();
+        assertEquals(1, this.ticks.size());
+        budget.reset(allowance);
+        this.tick();
+        result.join();
+        assertTrue(this.ticks.isEmpty());
+    }
+
+    @Test
+    void inlineAsyncStepsConsumeTheEnclosingQueueBudgetAndCanPark() {
+        var queue = this.queue(1, TimeUnit.SECONDS.toNanos(2));
+        var dependency = new CompletableFuture<Void>();
+        var steps = new AtomicInteger();
+        queue.execute(() -> {
+                    var result = queue.runStepsIfRunning(() -> steps.getAndIncrement() == 0
+                            ? TickWorkQueue.Step.await(dependency) : TickWorkQueue.Step.COMPLETE, () -> true, () -> false
+                    );
+                    assertEquals(1, steps.get());
+                    assertFalse(result.isDone());
+                }
+        );
+        this.tick();
+        assertTrue(this.ticks.isEmpty());
+        dependency.complete(null);
+        this.tick();
+        assertEquals(2, steps.get());
     }
 
     private void tick() {

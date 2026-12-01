@@ -131,6 +131,48 @@ class SimpleStoredPlayerSaveServiceTest {
     }
 
     @Test
+    void commitUsesItsExecutorAndBackgroundFlushDoesNotRepeatTheWrite() throws Exception {
+        var session = this.session(10L);
+        session.requireFullFlush();
+        this.saves.flushAsync(session.uniqueId(), this.cache);
+        List<Runnable> commits = new ArrayList<>();
+        this.saves.flushForCommit(session, commits::add);
+        assertEquals(1, commits.size());
+        commits.getFirst().run();
+        verify(this.repository).flush(any());
+        assertFalse(session.hasPendingChanges());
+        this.queued.getFirst().run();
+        verifyNoMoreInteractions(this.repository);
+    }
+
+    @Test
+    void rejectedCommitIsStillFlushedDuringShutdown() throws Exception {
+        var session = this.session(10L);
+        session.requireFullFlush();
+        this.saves.flushForCommit(session, task -> {
+            throw new RejectedExecutionException("Executor stopped");
+        });
+        assertTrue(session.hasPendingChanges());
+        this.caller.submit(() -> this.saves.shutdownAndFlush(this.cache, false)).get(5, TimeUnit.SECONDS);
+        verify(this.repository).flush(any());
+        assertFalse(session.hasPendingChanges());
+    }
+
+    @Test
+    void shutdownDrainsAcceptedCommitAndWritesItsRevisionOnce() throws Exception {
+        var session = this.session(10L);
+        this.blockFirstFlush();
+        this.saves.flushForCommit(session, this.worker);
+        assertTrue(this.entered.await(5, TimeUnit.SECONDS));
+        var stopping = this.caller.submit(() -> this.saves.shutdownAndFlush(this.cache, false));
+        assertThrows(TimeoutException.class, () -> stopping.get(100, TimeUnit.MILLISECONDS));
+        this.release.countDown();
+        stopping.get(5, TimeUnit.SECONDS);
+        assertEquals(1, this.written.size());
+        assertFalse(session.hasPendingChanges());
+    }
+
+    @Test
     void failedCommitKeepsTheRevisionAvailableForRetry() throws Exception {
         StoredPlayerSession<Balance, String> session = this.session(10L);
         doThrow(new IllegalStateException("database failure")).doAnswer(invocation -> {
@@ -184,7 +226,7 @@ class SimpleStoredPlayerSaveServiceTest {
         assertTrue(this.entered.await(5, TimeUnit.SECONDS));
         assertTrue(this.saves.updateRetainedProfile(session.uniqueId(), this.cache,
                         old -> new Balance(50L, old.version())
-        )
+                )
         );
         this.release.countDown();
         background.get(5, TimeUnit.SECONDS);
