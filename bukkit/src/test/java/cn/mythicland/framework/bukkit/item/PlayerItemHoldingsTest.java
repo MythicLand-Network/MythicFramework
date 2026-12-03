@@ -71,6 +71,23 @@ class PlayerItemHoldingsTest {
     }
 
     @Test
+    void countUpToStopsBeforeCursorAndTopWhenInventoryReachesLimit() {
+        assertEquals(
+                2,
+                this.holdings.countUpTo(
+                        this.player, 2, item -> true,
+                        (inventory, limit) -> {
+                            assertSame(this.inventory, inventory);
+                            assertEquals(2, limit);
+                            return limit;
+                        }
+                )
+        );
+        verify(this.player, never()).getItemOnCursor();
+        verify(this.player, never()).getOpenInventory();
+    }
+
+    @Test
     void updateFirst_shouldWriteCursorAndContainerChangesWithoutModifyingMenuIcons() {
         ItemStack pickaxe = new ItemStack(Material.IRON_PICKAXE);
         when(this.player.getItemOnCursor()).thenReturn(pickaxe);

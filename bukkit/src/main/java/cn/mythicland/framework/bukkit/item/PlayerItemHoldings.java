@@ -50,6 +50,30 @@ public final class PlayerItemHoldings {
         return this.updateFirst(this.topInventory(player), matches, update);
     }
 
+    @FunctionalInterface
+    public interface LimitedInventoryCounter {
+        int countUpTo(Inventory inventory, int limit);
+    }
+
+    public int countUpTo(
+            Player player,
+            int limit,
+            Predicate<ItemStack> matches,
+            LimitedInventoryCounter counter
+    ) {
+        if (limit <= 0) return 0;
+        int total = counter.countUpTo(player.getInventory(), limit);
+        if (total >= limit) return limit;
+        ItemStack cursor = player.getItemOnCursor();
+        if (this.matches(cursor, matches)) {
+            if (cursor.getAmount() >= limit - total) return limit;
+            total += cursor.getAmount();
+        }
+        Inventory top = this.topInventory(player);
+        if (top == null) return total;
+        return total + counter.countUpTo(top, limit - total);
+    }
+
     private Inventory topInventory(Player player) {
         Inventory inventory = player.getOpenInventory().getTopInventory();
         if (inventory == player.getInventory() || this.menuManager.isDisplayInventory(inventory)) return null;
