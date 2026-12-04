@@ -15,6 +15,7 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.function.ToIntFunction;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 public class InventoryItemSerializer {
     public static final int DECODE_CACHE_WEIGHT = 4 * 1024 * 1024;
@@ -49,6 +50,14 @@ public class InventoryItemSerializer {
             return InventoryItemCodec.encode(items);
         } catch (IOException exception) {
             throw new IllegalStateException("Failed to serialize inventory", exception);
+        }
+    }
+
+    public Supplier<String> prepareEncoding(ItemStack[] items) {
+        try {
+            return InventoryItemCodec.prepareEncoding(items);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to capture inventory encoding", exception);
         }
     }
 

@@ -17,6 +17,7 @@ import java.io.*;
 import java.util.Base64;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.zip.Deflater;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -43,6 +44,27 @@ public final class InventoryItemCodec {
 
     public static String encode(ItemStack[] items) throws IOException {
         return encode(items.length, Deflater.DEFAULT_COMPRESSION, (index, output) -> writeItem(items[index], output));
+    }
+
+    /** Captures slot bytes on the inventory thread; the returned compression owns no live item or NBT. */
+    public static Supplier<String> prepareEncoding(ItemStack[] items) throws IOException {
+        byte[][] slots = new byte[items.length][];
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        DataOutputStream output = new DataOutputStream(buffer);
+        for (int slot = 0; slot < items.length; slot++) {
+            buffer.reset();
+            writeItem(items[slot], output);
+            slots[slot] = buffer.toByteArray();
+        }
+        return () -> {
+            try {
+                return encode(slots.length, Deflater.DEFAULT_COMPRESSION,
+                        (slot, encoded) -> encoded.write(slots[slot])
+                );
+            } catch (IOException exception) {
+                throw new IllegalStateException("Failed to encode detached inventory", exception);
+            }
+        };
     }
 
     private static String encode(

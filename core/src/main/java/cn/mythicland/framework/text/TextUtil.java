@@ -17,6 +17,7 @@ public final class TextUtil {
     }
 
     private static String translate(String text, boolean lowercaseCodes) {
+        if (text.indexOf('&') < 0) return text;
         char[] chars = text.toCharArray();
         for (int index = 0; index < chars.length - 1; index++) {
             if (chars[index] != '&' || !isColorCode(chars[index + 1])) continue;
