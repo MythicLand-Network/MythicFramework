@@ -149,9 +149,12 @@ class SimpleStoredPlayerSaveServiceTest {
     void rejectedCommitIsStillFlushedDuringShutdown() throws Exception {
         var session = this.session(10L);
         session.requireFullFlush();
-        this.saves.flushForCommit(session, task -> {
-            throw new RejectedExecutionException("Executor stopped");
-        });
+        this.saves.flushForCommit(
+                session,
+                task -> {
+                    throw new RejectedExecutionException("Executor stopped");
+                }
+        );
         assertTrue(session.hasPendingChanges());
         this.caller.submit(() -> this.saves.shutdownAndFlush(this.cache, false)).get(5, TimeUnit.SECONDS);
         verify(this.repository).flush(any());
@@ -226,7 +229,7 @@ class SimpleStoredPlayerSaveServiceTest {
         assertTrue(this.entered.await(5, TimeUnit.SECONDS));
         assertTrue(this.saves.updateRetainedProfile(session.uniqueId(), this.cache,
                         old -> new Balance(50L, old.version())
-                )
+        )
         );
         this.release.countDown();
         background.get(5, TimeUnit.SECONDS);

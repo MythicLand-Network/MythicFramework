@@ -230,11 +230,7 @@ class CommandRoutingTest {
     private static final class SuggestedCommand {
         @CommandRoute(
                 path = {"choice"}, usages = "/choice <value>", minArguments = 1, maxArguments = 1,
-                arguments = @CommandArgument(
-                        index = 0,
-                        source = SuggestionSource.STATIC_VALUES,
-                        values = {"alpha", "beta"}
-                )
+                arguments = @CommandArgument( index = 0, source = SuggestionSource.STATIC_VALUES, values = {"alpha", "beta"} )
         )
         private void choose(CommandContext context) {
         }

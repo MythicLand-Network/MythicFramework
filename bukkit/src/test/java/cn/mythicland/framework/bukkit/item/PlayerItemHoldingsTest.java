@@ -75,7 +75,9 @@ class PlayerItemHoldingsTest {
         assertEquals(
                 2,
                 this.holdings.countUpTo(
-                        this.player, 2, item -> true,
+                        this.player,
+                        2,
+                        item -> true,
                         (inventory, limit) -> {
                             assertSame(this.inventory, inventory);
                             assertEquals(2, limit);

@@ -23,7 +23,11 @@ public final class BukkitTaskScheduler implements TaskScheduler, ManagedLifecycl
         int workers = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
         AtomicInteger sequence = new AtomicInteger();
         this.immediate = new ThreadPoolExecutor(
-                workers, workers, 30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(256),
+                workers,
+                workers,
+                30L,
+                TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(256),
                 task -> {
                     Thread thread = new Thread(task, plugin.getName() + "-worker-" + sequence.incrementAndGet());
                     thread.setDaemon(true);

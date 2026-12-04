@@ -160,7 +160,7 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
             session.captureInventory(this.inventoryAdapter.mergeCaptured(
                             this.inventoryAdapter.capture(player),
                             session.snapshot().inventoryData()
-                    )
+            )
             );
         }
         beforeFlush.accept(session);
@@ -275,8 +275,12 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
             this.flushWorkerMonitor.notifyAll();
         }
         if (failure != null) {
-            this.logger.log(Level.WARNING, "Commit flush failed for " + session.uniqueId()
-                    + ". Retaining changes for the next save.", failure);
+            this.logger.log(
+                    Level.WARNING,
+                    "Commit flush failed for " + session.uniqueId()
+                            + ". Retaining changes for the next save.",
+                    failure
+            );
         }
     }
 
@@ -383,7 +387,7 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
                     session.updateProfile(changes.get(player));
                     session.captureInventory(this.inventoryAdapter.mergeCaptured(
                                     this.inventoryAdapter.capture(player), inventories.get(player)
-                            )
+                    )
                     );
                 }
                 contexts = this.collectFlushContexts(sessions.values());
@@ -515,7 +519,7 @@ public final class SimpleStoredPlayerSaveService<P, I> implements StoredPlayerSa
                                 for (var entry : sessions.entrySet())
                                     requests.add(entry.getValue().transactionRequest(
                                                     changes.get(entry.getKey()), prepared.get(entry.getKey())
-                                            )
+                                    )
                                     );
                             }
                             commit.accept(requests);

@@ -24,10 +24,13 @@ final class TickWorkQueueTest {
         TickWorkQueue queue = this.queue(1, TimeUnit.SECONDS.toNanos(10));
         List<Integer> completed = new ArrayList<>();
         queue.execute(() -> {
-                    var preparation = queue.runStepsIfRunning(() -> {
+                    var preparation = queue.runStepsIfRunning(
+                            () -> {
                                 completed.add(completed.size());
                                 return completed.size() == 3;
-                            }, () -> true, () -> false
+                            },
+                            () -> true,
+                            () -> false
                     );
                     assertTrue(preparation.isDone());
                 }
@@ -43,10 +46,13 @@ final class TickWorkQueueTest {
         List<Integer> completed = new ArrayList<>();
         queue.execute(() -> {
                     queue.yieldBudget();
-                    var preparation = queue.runStepsIfRunning(() -> {
+                    var preparation = queue.runStepsIfRunning(
+                            () -> {
                                 completed.add(1);
                                 return true;
-                            }, () -> true, () -> false
+                            },
+                            () -> true,
+                            () -> false
                     );
                     assertFalse(preparation.isDone());
                 }
@@ -68,7 +74,7 @@ final class TickWorkQueueTest {
                                 completed.add(value);
                                 return value;
                             }
-                    )
+            )
             );
         }
         assertEquals(1, this.ticks.size());
@@ -433,12 +439,15 @@ final class TickWorkQueueTest {
         Thread main = Thread.currentThread();
         var worker = new CompletableFuture<Void>();
         AtomicInteger steps = new AtomicInteger();
-        var result = queue.runAsyncSteps(() -> {
+        var result = queue.runAsyncSteps(
+                () -> {
                     assertSame(main, Thread.currentThread());
                     assertTrue(queue.hasBudget());
                     if (steps.incrementAndGet() == 1) return TickWorkQueue.Step.await(worker);
                     return TickWorkQueue.Step.COMPLETE;
-                }, () -> true, () -> false
+                },
+                () -> true,
+                () -> false
         );
         var other = queue.submit(queue::hasBudget);
         this.tick();
@@ -500,11 +509,14 @@ final class TickWorkQueueTest {
         var first = new CompletableFuture<Void>();
         var second = new CompletableFuture<Void>();
         var steps = new AtomicInteger();
-        var result = queue.runAsyncSteps(() -> switch (steps.getAndIncrement()) {
+        var result = queue.runAsyncSteps(
+                () -> switch (steps.getAndIncrement()) {
                     case 0 -> TickWorkQueue.Step.await(first);
                     case 1 -> TickWorkQueue.Step.await(second);
                     default -> TickWorkQueue.Step.COMPLETE;
-                }, () -> true, () -> false
+                },
+                () -> true,
+                () -> false
         );
         this.tick();
         first.complete(null);
@@ -530,8 +542,11 @@ final class TickWorkQueueTest {
         var queue = this.queue(1, allowance, budget);
         var dependency = new CompletableFuture<Void>();
         var steps = new AtomicInteger();
-        var result = queue.runAsyncSteps(() -> steps.getAndIncrement() == 0
-                ? TickWorkQueue.Step.await(dependency) : TickWorkQueue.Step.COMPLETE, () -> true, () -> false
+        var result = queue.runAsyncSteps(
+                () -> steps.getAndIncrement() == 0
+                        ? TickWorkQueue.Step.await(dependency) : TickWorkQueue.Step.COMPLETE,
+                () -> true,
+                () -> false
         );
         this.tick();
         CompletableFuture.runAsync(() -> dependency.complete(null)).join();
@@ -548,8 +563,11 @@ final class TickWorkQueueTest {
         var dependency = new CompletableFuture<Void>();
         var steps = new AtomicInteger();
         queue.execute(() -> {
-                    var result = queue.runStepsIfRunning(() -> steps.getAndIncrement() == 0
-                            ? TickWorkQueue.Step.await(dependency) : TickWorkQueue.Step.COMPLETE, () -> true, () -> false
+                    var result = queue.runStepsIfRunning(
+                            () -> steps.getAndIncrement() == 0
+                                    ? TickWorkQueue.Step.await(dependency) : TickWorkQueue.Step.COMPLETE,
+                            () -> true,
+                            () -> false
                     );
                     assertEquals(1, steps.get());
                     assertFalse(result.isDone());

@@ -46,7 +46,9 @@ public final class InventoryItemCodec {
         return encode(items.length, Deflater.DEFAULT_COMPRESSION, (index, output) -> writeItem(items[index], output));
     }
 
-    /** Captures slot bytes on the inventory thread; the returned compression owns no live item or NBT. */
+    /**
+     * Captures slot bytes on the inventory thread; the returned compression owns no live item or NBT.
+     */
     public static Supplier<String> prepareEncoding(ItemStack[] items) throws IOException {
         byte[][] slots = new byte[items.length][];
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -133,7 +135,9 @@ public final class InventoryItemCodec {
             return new SnapshotEncoder(Deflater.DEFAULT_COMPRESSION);
         }
 
-        /** Seeds a decoded, unmodified inventory with its original encoding on the inventory thread. */
+        /**
+         * Seeds a decoded, unmodified inventory with its original encoding on the inventory thread.
+         */
         public void seed(ItemStack[] items, String encoded) {
             ItemStack[] snapshot = new ItemStack[items.length];
             for (int index = 0; index < items.length; index++) snapshot[index] = copyItem(items[index]);
@@ -196,7 +200,9 @@ public final class InventoryItemCodec {
         }
     }
 
-    /** Parses detached NBT on an IO worker. Legacy Bukkit object streams are materialized on the main thread. */
+    /**
+     * Parses detached NBT on an IO worker. Legacy Bukkit object streams are materialized on the main thread.
+     */
     public static PreparedArray prepareArray(byte[] raw, BooleanSupplier active) throws IOException {
         if (raw.length >= 2 && (raw[0] & 255) == 0xac && (raw[1] & 255) == 0xed) return null;
         try (Reader input = new Reader(raw)) {
@@ -210,9 +216,12 @@ public final class InventoryItemCodec {
         }
     }
 
-    public record PreparedArray(DecodedSlot[] slots, int weight) {}
+    public record PreparedArray(DecodedSlot[] slots, int weight) {
+    }
 
-    /** Ownership passes from the decoder worker to the inventory thread before materialization. */
+    /**
+     * Ownership passes from the decoder worker to the inventory thread before materialization.
+     */
     public record DecodedSlot(
             int type,
             int amount,

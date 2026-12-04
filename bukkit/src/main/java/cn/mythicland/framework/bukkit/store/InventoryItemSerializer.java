@@ -147,7 +147,9 @@ public class InventoryItemSerializer {
         return new ArrayDecoder(encoded, this.decodedItems);
     }
 
-    /** Prepares byte streams and detached NBT off-thread. Advance and items remain inventory-thread operations. */
+    /**
+     * Prepares byte streams and detached NBT off-thread. Advance and items remain inventory-thread operations.
+     */
     public ArrayDecoder prepareItemsInBackground(String encoded) {
         return this.prepareItemsInBackground(encoded, () -> true);
     }
@@ -191,7 +193,8 @@ public class InventoryItemSerializer {
             this.raw = encoded == null || encoded.isEmpty() || this.cached != null ? null :
                     Base64.getDecoder().decode(encoded);
             try {
-                if (prepareSnapshot && this.raw != null) this.prepared = InventoryItemCodec.prepareArray(this.raw, active);
+                if (prepareSnapshot && this.raw != null)
+                    this.prepared = InventoryItemCodec.prepareArray(this.raw, active);
                 else this.prepared = null;
             } catch (IOException exception) {
                 throw new IllegalStateException("Failed to prepare inventory", exception);
