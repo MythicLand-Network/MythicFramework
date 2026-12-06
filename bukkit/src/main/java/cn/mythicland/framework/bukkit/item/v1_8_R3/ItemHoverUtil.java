@@ -35,7 +35,7 @@ public final class ItemHoverUtil {
         component.setHoverEvent(new HoverEvent(
                         HoverEvent.Action.SHOW_ITEM,
                         new BaseComponent[]{new TextComponent(itemHoverJson)}
-        )
+                )
         );
         return component;
     }

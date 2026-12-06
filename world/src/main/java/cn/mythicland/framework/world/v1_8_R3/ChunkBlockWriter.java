@@ -108,7 +108,7 @@ public final class ChunkBlockWriter {
         List<BlockPosition> removed = this.chunk.getTileEntities().keySet().stream()
                 .filter(position -> this.positions.get((position.getY() << 8)
                                 | ((position.getZ() & 15) << 4) | (position.getX() & 15)
-                )
+                        )
                 )
                 .toList();
         for (BlockPosition position : removed) this.chunk.world.t(position);

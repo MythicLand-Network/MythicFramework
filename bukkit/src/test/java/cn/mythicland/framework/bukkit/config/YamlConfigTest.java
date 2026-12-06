@@ -27,7 +27,7 @@ class YamlConfigTest {
                         "menus:\n  custom:\n    title: default\n    items:\n      example: bundled\n  game:\n    title: bundled\n".getBytes(
                                 StandardCharsets.UTF_8
                         )
-        )
+                )
         );
         YamlConfig config = new YamlConfig(plugin, "menus.yml");
         config.load();

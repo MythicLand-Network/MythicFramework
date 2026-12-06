@@ -17,7 +17,7 @@ final class BukkitCommandBridgeTest {
                         CommandNode.root("membership")
                                 .child(command("set", "mythicmembership.admin", "/membership set"))
                                 .build()
-        )
+                )
         );
         CommandSender sender = mock(CommandSender.class);
         when(sender.hasPermission("mythicmembership.admin")).thenReturn(false);
@@ -35,7 +35,7 @@ final class BukkitCommandBridgeTest {
                                 .child(command("info", null, "/membership info"))
                                 .child(command("set", "mythicmembership.admin", "/membership set"))
                                 .build()
-        )
+                )
         );
         CommandSender sender = mock(CommandSender.class);
         when(sender.hasPermission("mythicmembership.admin")).thenReturn(false);

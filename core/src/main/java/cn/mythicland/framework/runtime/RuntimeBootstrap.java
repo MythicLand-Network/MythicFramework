@@ -111,7 +111,7 @@ public final class RuntimeBootstrap {
                         this.configuration.manifestResource(),
                         this.configuration.infoLogger(),
                         this.configuration.warningLogger()
-        ).resolveLibraries(this.configuration.activePlatforms())
+                ).resolveLibraries(this.configuration.activePlatforms())
         );
         this.classLoader = new SelectiveChildFirstClassLoader(
                 urls.toArray(URL[]::new),

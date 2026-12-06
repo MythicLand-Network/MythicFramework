@@ -157,7 +157,7 @@ final class DiagnosticSnapshot {
                         .map(effect -> Map.of(
                                         "type", effect.getType().getName(), "amplifier", effect.getAmplifier(), "duration",
                                         effect.getDuration()
-                        )
+                                )
                         )
                         .toList()
         );
@@ -366,7 +366,7 @@ final class DiagnosticSnapshot {
                                     depth + 1,
                                     seen,
                                     remaining
-                    )
+                            )
                                     || containsPlayer(entry.getValue(), watched, depth + 1, seen, remaining)
                     );
         }

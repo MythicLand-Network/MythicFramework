@@ -79,7 +79,7 @@ final class BoundCommandCompiler {
                     alternate = path.substring(0, path.lastIndexOf(' ') + 1) + alternate;
                 tree = tree.merge(route(root, alternate, path, usage, route, component, method, completion, permission,
                                 sequence
-                )
+                        )
                 );
             }
             sequence++;

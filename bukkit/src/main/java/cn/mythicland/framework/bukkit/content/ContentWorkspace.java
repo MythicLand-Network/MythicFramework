@@ -243,7 +243,7 @@ public final class ContentWorkspace {
                         throw new IllegalArgumentException("Unknown collection setting: " + entry + " / " + key);
                 result.add(new CollectionInfo(id, yaml.getString("name"), yaml.getInt("order"),
                                 yaml.getBoolean("enabled")
-                )
+                        )
                 );
             }
             return result.stream()

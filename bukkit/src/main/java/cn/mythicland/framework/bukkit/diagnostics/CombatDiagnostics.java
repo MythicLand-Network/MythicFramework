@@ -229,7 +229,7 @@ public final class CombatDiagnostics implements AutoCloseable {
                                         .stream()
                                         .map(gc -> Map.of("name", gc.getName(),
                                                         "count", gc.getCollectionCount(), "millis", gc.getCollectionTime()
-                                        )
+                                                )
                                         )
                                         .toList()
                         )

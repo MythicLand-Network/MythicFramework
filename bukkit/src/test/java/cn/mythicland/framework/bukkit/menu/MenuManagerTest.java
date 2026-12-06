@@ -284,7 +284,7 @@ final class MenuManagerTest {
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(() -> Bukkit.createInventory(any(InventoryHolder.class), org.mockito.ArgumentMatchers.eq(9),
                             org.mockito.ArgumentMatchers.eq("test")
-            )
+                    )
             ).thenReturn(inventory);
             manager.open(player, menu);
         }

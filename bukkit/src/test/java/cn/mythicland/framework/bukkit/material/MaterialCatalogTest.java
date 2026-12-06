@@ -24,7 +24,7 @@ class MaterialCatalogTest {
 
         assertTrue(matches.stream().anyMatch(entry -> entry.materialName().equals("INK_SACK")
                         && entry.data() == 4
-        )
+                )
         );
         assertTrue(matches.stream().anyMatch(entry -> entry.materialName().equals("LAPIS_ORE")));
     }

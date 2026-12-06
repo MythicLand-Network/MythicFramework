@@ -99,7 +99,7 @@ public final class RuntimeLibraryLoader {
                             split(required(properties, prefix + "downloadUrls")),
                             required(properties, prefix + "sha256"),
                             Set.copyOf(split(required(properties, prefix + "platform")))
-            )
+                    )
             );
         }
         return List.copyOf(libraries);

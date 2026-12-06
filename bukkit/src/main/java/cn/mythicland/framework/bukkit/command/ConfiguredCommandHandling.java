@@ -234,7 +234,7 @@ final class ConfiguredCommandHandling {
         } else {
             lines = visible.stream().filter(node -> node.commandPath().equals(selected) ||
                             node.commandPath().startsWith(selected + " ")
-            )
+                    )
                     .map(node -> usageForLabel(usage(node), label)).distinct().sorted(String.CASE_INSENSITIVE_ORDER)
                     .toList();
         }

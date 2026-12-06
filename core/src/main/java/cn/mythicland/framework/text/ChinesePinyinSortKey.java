@@ -32,7 +32,7 @@ public final class ChinesePinyinSortKey {
                                 literal,
                                 codePoint,
                                 text
-                )
+                        )
                 );
         return initials.append(LEVEL_SEPARATOR)
                 .append(fullPinyin)

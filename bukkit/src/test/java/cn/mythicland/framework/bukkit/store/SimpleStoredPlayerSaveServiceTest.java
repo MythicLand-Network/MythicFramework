@@ -229,7 +229,7 @@ class SimpleStoredPlayerSaveServiceTest {
         assertTrue(this.entered.await(5, TimeUnit.SECONDS));
         assertTrue(this.saves.updateRetainedProfile(session.uniqueId(), this.cache,
                         old -> new Balance(50L, old.version())
-        )
+                )
         );
         this.release.countDown();
         background.get(5, TimeUnit.SECONDS);

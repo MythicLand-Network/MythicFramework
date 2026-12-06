@@ -74,7 +74,7 @@ public final class MaterialCatalog {
                                     Integer.parseInt(columns[1]),
                                     Integer.parseInt(columns[2]),
                                     columns[3]
-                    )
+                            )
                     );
                 } catch (RuntimeException exception) {
                     throw new IOException("Invalid material catalog row at line " + lineNumber, exception);

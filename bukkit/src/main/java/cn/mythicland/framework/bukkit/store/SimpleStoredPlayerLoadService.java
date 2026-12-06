@@ -82,7 +82,7 @@ public final class SimpleStoredPlayerLoadService<P, I> implements StoredPlayerLo
         return CompletableFuture.supplyAsync(
                         () -> this.loadSnapshot(playerUniqueId, retained),
                         this.ioExecutor
-        )
+                )
                 .handle((loadedData, throwable) -> {
                             if (throwable != null || loadedData == null) {
                                 Throwable cause = throwable == null
@@ -150,7 +150,7 @@ public final class SimpleStoredPlayerLoadService<P, I> implements StoredPlayerLo
                                 installed = retained != null ? retained
                                         : new StoredPlayerSession<>(loadedData,
                                         SimpleStoredPlayerLoadService.this.profileAdapter
-                                        );
+                                );
                                 cache.putSession(playerUniqueId, installed);
                                 inventory.apply(player);
                                 completion.complete(loadedData);

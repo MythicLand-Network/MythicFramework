@@ -43,7 +43,7 @@ class RuntimeBootstrapTest {
         RuntimeBootstrap bootstrap = RuntimeBootstrap.builder(
                         new RuntimeBootstrapFixturePlugin(),
                         "cn.mythicland.framework.runtime.fixture.RuntimeBootstrapErrorFixture"
-        )
+                )
                 .runtimeName("error fixture")
                 .libraries(
                         this.dataDirectory,

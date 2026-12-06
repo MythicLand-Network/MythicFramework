@@ -74,7 +74,7 @@ final class TickWorkQueueTest {
                                 completed.add(value);
                                 return value;
                             }
-            )
+                    )
             );
         }
         assertEquals(1, this.ticks.size());

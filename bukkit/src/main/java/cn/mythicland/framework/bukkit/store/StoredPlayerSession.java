@@ -205,7 +205,7 @@ public final class StoredPlayerSession<P, I> {
                         this.inventoryRevision,
                         true,
                         request.flushInventory()
-        )
+                )
         );
         this.appliedTransaction = request;
     }

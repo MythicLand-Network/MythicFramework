@@ -53,7 +53,7 @@ class ChunkSaveVerifierTest {
 
         assertDoesNotThrow(() -> ChunkSaveVerifier.verify(this.world, -1, -1,
                         Map.of(0, expected), Map.of(), Runnable::run
-        ).join()
+                ).join()
         );
     }
 }

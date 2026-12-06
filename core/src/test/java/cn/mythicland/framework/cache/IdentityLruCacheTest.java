@@ -60,11 +60,11 @@ class IdentityLruCacheTest {
         assertEquals(1, cache.get(first));
         assertNull(cache.get(null));
         assertNull(cache.computeIfAbsent(
-                null,
-                ignored -> {
+                        null,
+                        ignored -> {
                             throw new AssertionError("null keys must not invoke the loader");
                         }
-        )
+                )
         );
 
         cache.put(second, 2);

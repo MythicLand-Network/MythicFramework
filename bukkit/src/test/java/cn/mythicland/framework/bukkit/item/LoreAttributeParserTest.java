@@ -27,7 +27,7 @@ class LoreAttributeParserTest {
                         "§7装备描述",
                         "&c暴击几率: &e+30%",
                         "§f背景故事"
-        )
+                )
         );
 
         assertEquals(1, attributes.size());

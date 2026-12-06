@@ -62,7 +62,7 @@ class CommandRoutingTest {
                         null,
                         "nested",
                         new String[]{"cmd", "add", "player", "say", "hello"}
-        )
+                )
         );
         assertEquals(List.of("player", "say", "hello"), received);
         assertEquals(
@@ -81,7 +81,7 @@ class CommandRoutingTest {
                         null,
                         "dynamic",
                         new String[0]
-        )
+                )
         );
         command.permission = "second";
         List<String> messages = new ArrayList<>();
@@ -90,7 +90,7 @@ class CommandRoutingTest {
                         null,
                         "dynamic",
                         new String[0]
-        )
+                )
         );
         assertTrue(messages.stream().anyMatch(message -> message.contains("没有执行此命令的权限")));
     }
@@ -230,7 +230,8 @@ class CommandRoutingTest {
     private static final class SuggestedCommand {
         @CommandRoute(
                 path = {"choice"}, usages = "/choice <value>", minArguments = 1, maxArguments = 1,
-                arguments = @CommandArgument( index = 0, source = SuggestionSource.STATIC_VALUES, values = {"alpha", "beta"} )
+                arguments = @CommandArgument(index = 0, source = SuggestionSource.STATIC_VALUES, values = {"alpha",
+                        "beta"})
         )
         private void choose(CommandContext context) {
         }

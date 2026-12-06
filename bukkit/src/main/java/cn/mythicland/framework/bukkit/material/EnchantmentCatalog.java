@@ -29,7 +29,7 @@ public final class EnchantmentCatalog {
                                 displayName(enchantment.getName()),
                                 enchantment.getStartLevel(),
                                 enchantment.getMaxLevel()
-                )
+                        )
                 )
                 .sorted(Comparator.comparing(EnchantmentEntry::displayName)
                         .thenComparing(EnchantmentEntry::key)
