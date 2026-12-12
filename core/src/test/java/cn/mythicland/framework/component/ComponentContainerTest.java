@@ -123,4 +123,25 @@ class ComponentContainerTest {
         assertEquals(java.util.List.of("rollback.load", "rollback.unload"), RollbackFixture.EVENTS);
         assertThrows(IllegalStateException.class, () -> this.container.resolve(RollbackFixture.class));
     }
+
+    @Test
+    void failedConstructionRollsBackEarlierPhases() {
+        assertThrows(IllegalStateException.class, () -> this.container.scan(
+                "cn.mythicland.framework.component",
+                type -> type == ConfigurationFixture.class || type == FailingConstruction.class
+        ));
+
+        this.container.unload();
+
+        assertEquals(java.util.List.of("configuration.load", "configuration.unload"), ConfigurationFixture.EVENTS);
+        assertThrows(IllegalStateException.class, () -> this.container.resolve(ConfigurationFixture.class));
+    }
+
+    @InjectComponent
+    @LoadOrder(phase = LoadPhase.DATA)
+    static final class FailingConstruction implements ManagedLifecycle {
+        FailingConstruction() {
+            throw new IllegalStateException("construction failed");
+        }
+    }
 }

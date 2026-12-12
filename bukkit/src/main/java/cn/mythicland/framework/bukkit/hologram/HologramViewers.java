@@ -78,12 +78,13 @@ public final class HologramViewers<D extends HologramDisplay> implements AutoClo
                     complete = false;
                     continue;
                 }
-                D display = this.factory.apply(player, this.text.apply(player));
-                viewer = new Viewer<>(player, display);
+                List<String> text = List.copyOf(this.text.apply(player));
+                D display = this.factory.apply(player, text);
+                viewer = new Viewer<>(player, display, text);
                 this.viewers.put(id, viewer);
                 creations++;
             } else if (this.sharedDisplay == null) {
-                viewer.display.update(this.text.apply(player), List.of());
+                viewer.update(this.text.apply(player), List.of());
             }
             viewer.display.show(player);
             viewer.visible = true;
@@ -130,15 +131,19 @@ public final class HologramViewers<D extends HologramDisplay> implements AutoClo
 
     public void update(Player player, List<String> text) {
         this.requireOpen();
-        D display = this.visibleDisplay(player);
-        if (display != null) display.update(text, List.of(player));
+        Viewer<D> viewer = this.viewers.get(player.getUniqueId());
+        if (viewer == null || viewer.player != player || !viewer.visible) return;
+        if (this.sharedDisplay != null) viewer.display.update(text, List.of(player));
+        else viewer.update(text, List.of(player));
     }
 
     public void refreshText() {
         this.requireOpen();
         if (this.sharedDisplay != null) throw new IllegalStateException("Hologram display is shared");
         for (Viewer<D> viewer : this.viewers.values()) {
-            if (viewer.visible) viewer.display.update(this.text.apply(viewer.player), List.of(viewer.player));
+            if (viewer.visible && viewer.player.isOnline()) {
+                viewer.update(this.text.apply(viewer.player), List.of(viewer.player));
+            }
         }
     }
 
@@ -159,11 +164,20 @@ public final class HologramViewers<D extends HologramDisplay> implements AutoClo
     private static final class Viewer<D extends HologramDisplay> {
         private final Player player;
         private final D display;
+        private List<String> text;
         private boolean visible;
 
-        private Viewer(Player player, D display) {
+        private Viewer(Player player, D display, List<String> text) {
             this.player = player;
             this.display = Objects.requireNonNull(display, "display");
+            this.text = List.copyOf(text);
+        }
+
+        private void update(List<String> text, Collection<Player> players) {
+            if (this.text.equals(text)) return;
+            List<String> snapshot = List.copyOf(text);
+            this.display.update(snapshot, players);
+            this.text = snapshot;
         }
     }
 }

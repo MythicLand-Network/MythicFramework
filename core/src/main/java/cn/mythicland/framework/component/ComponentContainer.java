@@ -77,6 +77,7 @@ public final class ComponentContainer implements ComponentResolver {
             this.instantiateSingletons();
             this.loadLifecycles();
         } catch (RuntimeException | Error exception) {
+            this.rollbackLifecycles(exception);
             this.clearState();
             throw exception;
         }
@@ -452,15 +453,9 @@ public final class ComponentContainer implements ComponentResolver {
                         .thenComparing(value -> value.getClass().getName())
                 )
                 .toList();
-        try {
-            for (ManagedLifecycle lifecycle : lifecycles) {
-                lifecycle.load();
-                this.loadedLifecycles.add(lifecycle);
-            }
-        } catch (RuntimeException | Error exception) {
-            this.rollbackLifecycles(exception);
-            this.clearState();
-            throw exception;
+        for (ManagedLifecycle lifecycle : lifecycles) {
+            lifecycle.load();
+            this.loadedLifecycles.add(lifecycle);
         }
     }
 

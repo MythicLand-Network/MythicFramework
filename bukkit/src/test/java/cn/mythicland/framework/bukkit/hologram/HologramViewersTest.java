@@ -65,6 +65,37 @@ class HologramViewersTest {
     }
 
     @Test
+    void personalTextTracksCopiesAndSkipsUnchangedHiddenOrOfflineDisplays() {
+        Player player = this.player(UUID.randomUUID());
+        HologramDisplay display = mock(HologramDisplay.class);
+        List<String> text = new ArrayList<>(List.of("Initial"));
+        HologramViewers<HologramDisplay> viewers = HologramViewers.personalized(ignored -> text, (viewer, lines) -> display);
+        viewers.refresh(List.of(player), viewer -> true, 1);
+        viewers.refreshText();
+        verify(display, never()).update(any(), any());
+        text.set(0, "Changed");
+        viewers.refreshText();
+        viewers.refreshText();
+        verify(display, times(1)).update(List.of("Changed"), List.of(player));
+        viewers.update(player, List.of("Manual"));
+        text.set(0, "Manual");
+        viewers.refreshText();
+        verify(display, times(1)).update(List.of("Manual"), List.of(player));
+        viewers.hide(player);
+        text.set(0, "Hidden");
+        viewers.refreshText();
+        verify(display, never()).update(eq(List.of("Hidden")), any());
+        viewers.refresh(List.of(player), viewer -> true, 1);
+        verify(display).update(List.of("Hidden"), List.of());
+        when(player.isOnline()).thenReturn(false);
+        text.set(0, "Offline");
+        viewers.refreshText();
+        verify(display, never()).update(eq(List.of("Offline")), any());
+        viewers.forget(player, false);
+        viewers.close();
+    }
+
+    @Test
     void ignoresStalePlayerEventsAfterReconnectAndClosesIdempotently() {
         HologramDisplay display = mock(HologramDisplay.class);
         HologramViewers<HologramDisplay> viewers = HologramViewers.shared(display);
